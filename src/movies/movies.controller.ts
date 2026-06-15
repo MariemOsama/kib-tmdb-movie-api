@@ -38,15 +38,16 @@ import {
   buildMovieSearchOptionsFromQuery,
 } from './movie-query.js';
 import { MoviesService } from './movies.service.js';
+import { SyncGuard } from './sync.guard.js';
 
 @ApiTags('movies')
-@ApiBearerAuth('access-token')
-@UseGuards(AuthGuard)
 @Controller('movies')
 export class MoviesController {
   constructor(private readonly moviesService: MoviesService) {}
 
   @Get()
+  @ApiBearerAuth('access-token')
+  @UseGuards(AuthGuard)
   @ApiOperation({
     summary: 'List synced movies',
     description:
@@ -121,6 +122,8 @@ export class MoviesController {
   }
 
   @Get('genres')
+  @ApiBearerAuth('access-token')
+  @UseGuards(AuthGuard)
   @ApiOperation({
     summary: 'List synced movie genres',
     description:
@@ -143,6 +146,7 @@ export class MoviesController {
   }
 
   @Post('sync')
+  @UseGuards(SyncGuard)
   @ApiOperation({
     summary: 'Sync popular movies from TMDB',
     description:
@@ -175,13 +179,13 @@ export class MoviesController {
     },
   })
   @ApiUnauthorizedResponse({
-    description: 'Bearer token or valid x-internal-sync-token is required.',
+    description: 'Valid internal sync token is required.',
   })
   @ApiHeader({
     name: 'x-internal-sync-token',
-    required: false,
+    required: true,
     description:
-      'Internal token used by the Docker tmdb-sync service. Normal API consumers should use the Authorization bearer token instead.',
+      'Internal token used by the Docker tmdb-sync service. Normal user bearer tokens are not accepted for this endpoint.',
   })
   sync(
     @Query('pages') pages = '1',
@@ -194,6 +198,8 @@ export class MoviesController {
   }
 
   @Get(':movieId')
+  @ApiBearerAuth('access-token')
+  @UseGuards(AuthGuard)
   @ApiOperation({
     summary: 'Get movie details',
     description:
@@ -250,6 +256,8 @@ export class MoviesController {
   }
 
   @Post(':movieId/rating')
+  @ApiBearerAuth('access-token')
+  @UseGuards(AuthGuard)
   @ApiOperation({
     summary: 'Rate a movie',
     description:
