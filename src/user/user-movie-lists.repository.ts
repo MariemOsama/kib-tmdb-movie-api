@@ -166,8 +166,22 @@ export class UserMovieListsRepository {
   }
 }
 
-function getListTableName(listType: UserMovieListType): string {
-  return listType === 'watchlist' ? 'user_watchlist' : 'user_favorites';
+const LIST_TABLE_NAMES: Record<
+  UserMovieListType,
+  'user_watchlist' | 'user_favorites'
+> = {
+  watchlist: 'user_watchlist',
+  favorites: 'user_favorites',
+};
+
+function getListTableName(
+  listType: UserMovieListType,
+): 'user_watchlist' | 'user_favorites' {
+  const table = LIST_TABLE_NAMES[listType];
+  if (!table) {
+    throw new Error(`Unknown list type: ${String(listType)}`);
+  }
+  return table;
 }
 
 function mapMovieCatalogRecordToMovie(row: MovieCatalogRecord): Movie {
