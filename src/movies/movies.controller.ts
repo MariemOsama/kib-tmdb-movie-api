@@ -29,7 +29,6 @@ import {
   Movie,
   type MovieFilter,
   MovieRatingResult,
-  RateMovieRequest,
   MovieListResponse,
   type SyncMode,
 } from './movie.types.js';
@@ -39,6 +38,7 @@ import {
 } from './movie-query.js';
 import { MoviesService } from './movies.service.js';
 import { SyncGuard } from './sync.guard.js';
+import { RateMovieDto } from './rate-movie.dto.js';
 
 @ApiTags('movies')
 @Controller('movies')
@@ -297,7 +297,7 @@ export class MoviesController {
   rate(
     @CurrentUser() user: AuthenticatedUser,
     @Param('movieId', ParseIntPipe) movieId: number,
-    @Body() request: Partial<RateMovieRequest> = {},
+    @Body() request: RateMovieDto,
   ): Promise<MovieRatingResult> {
     return this.moviesService.rateMovie(user.id, movieId, request.rating);
   }
