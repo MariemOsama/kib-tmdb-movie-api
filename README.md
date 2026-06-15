@@ -69,7 +69,7 @@ Suggested API flow:
 3. Check the synced catalog with `GET /movies`.
 4. Add a movie to `POST /user/watchlist/{movieId}` or `POST /user/favorites/{movieId}`.
 5. Verify user-specific flags through `GET /movies`, `GET /user/watchlist`, and `GET /user/favorites`.
-6. Rate a movie with `POST /movies/{movieId}/rating` and confirm `userRatingAverage`, `userRatingCount`, and `myRating`.
+6. Rate a movie with `POST /movies/{movieId}/rating` and confirm `usersRatingAverage`, `userRatingCount`, and `myRating`.
 
 Run quality checks:
 
@@ -148,7 +148,7 @@ Public endpoints:
 
 Secured endpoints:
 
-- `GET /movies?search=obsession&filter=all&year=2026&genreId=27&limit=20&offset=0` lists movies stored in PostgreSQL with optional title search, enum filters, year, genre, pagination, `isFavorite`, `isInWatchlist`, `myRating`, `userRatingAverage`, and `userRatingCount` for the current user.
+- `GET /movies?search=obsession&filter=all&year=2026&genreId=27&limit=20&offset=0` lists movies stored in PostgreSQL with optional title search, enum filters, year, genre, pagination, `isFavorite`, `isInWatchlist`, `myRating`, `usersRatingAverage`, and `userRatingCount` for the current user.
 - `GET /movies/:movieId` returns one synced movie with the same user flags and app-user rating summary.
 - `POST /movies/:movieId/rating` adds or updates the current user's rating from `1` to `10`.
 - `GET /movies/genres` lists synced TMDB genres.
@@ -160,10 +160,12 @@ Secured endpoints:
 - `POST /user/favorites/:movieId` adds a catalog movie to the current user's favorites.
 - `DELETE /user/favorites/:movieId` removes a movie from the current user's favorites.
 
-`POST /movies/sync` can be called with either:
+`POST /movies/sync` is an internal operation. It requires the configured internal sync token:
 
-- `Authorization: Bearer <accessToken>` for normal API clients.
 - `x-internal-sync-token: <INTERNAL_SYNC_TOKEN>` for the Docker sync job.
+- `Authorization: Bearer <INTERNAL_SYNC_TOKEN>` is also accepted for internal automation clients.
+
+Normal user bearer tokens from register/login are not accepted for this endpoint.
 
 User list examples:
 
@@ -213,7 +215,7 @@ User list endpoints keep the same wrapper and add the list name:
 }
 ```
 
-Movie responses include imported TMDB ratings and separate app-user ratings. `tmdbRatingAverage` and `tmdbRatingCount` come from TMDB sync. `userRatingAverage`, `userRatingCount`, and `myRating` come from users of this API:
+Movie responses include imported TMDB ratings and separate app-user ratings. `tmdbRatingAverage` and `tmdbRatingCount` come from TMDB sync. `usersRatingAverage`, `userRatingCount`, and `myRating` come from users of this API:
 
 ```json
 {
@@ -221,7 +223,7 @@ Movie responses include imported TMDB ratings and separate app-user ratings. `tm
   "title": "Example Movie",
   "tmdbRatingAverage": 7.8,
   "tmdbRatingCount": 120,
-  "userRatingAverage": 8.25,
+  "usersRatingAverage": 8.25,
   "userRatingCount": 4,
   "myRating": 9,
   "isFavorite": true,
