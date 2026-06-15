@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import type { PoolClient, QueryResult, QueryResultRow } from 'pg';
 import type { DatabaseService } from '../src/database/database.service.js';
 import { MoviesRepository } from '../src/movies/movies.repository.js';
+import type { Genre, TmdbMovie } from '../src/movies/movie.types.js';
 
 void test('list maps database records into movie catalog objects', async () => {
   const database = new FakeDatabase([
@@ -302,6 +303,126 @@ void test('completeSync advances refresh cursor without changing ingest cursor',
     100,
     1,
     5,
+  ]);
+});
+
+void test('upsertGenres skips empty batches', async () => {
+  const database = new FakeDatabase([]);
+  const repository = new MoviesRepository(
+    database as unknown as DatabaseService,
+  );
+
+  const result = await repository.upsertGenres([]);
+
+  assert.equal(result, 0);
+  assert.equal(database.calls.length, 0);
+});
+
+void test('upsertGenres writes genres with one jsonb query', async () => {
+  const database = new FakeDatabase([{ rows: [] }]);
+  const repository = new MoviesRepository(
+    database as unknown as DatabaseService,
+  );
+  const genres: Genre[] = [
+    { id: 28, name: 'Action' },
+    { id: 53, name: 'Thriller' },
+  ];
+
+  const result = await repository.upsertGenres(genres);
+
+  assert.equal(result, 2);
+  assert.equal(database.calls.length, 1);
+  assert.match(
+    database.calls[0]?.text ?? '',
+    /jsonb_array_elements\(\$1::jsonb\)/,
+  );
+  assert.match(database.calls[0]?.text ?? '', /ON CONFLICT \(id\) DO UPDATE/);
+  assert.deepEqual(JSON.parse(database.calls[0]?.params[0] as string), genres);
+});
+
+void test('upsertMany skips empty movie batches', async () => {
+  const database = new FakeDatabase([]);
+  const repository = new MoviesRepository(
+    database as unknown as DatabaseService,
+  );
+
+  const result = await repository.upsertMany([]);
+
+  assert.equal(result, 0);
+  assert.equal(database.calls.length, 0);
+});
+
+void test('upsertMany bulk upserts movies and refreshes movie genres', async () => {
+  const database = new FakeDatabase([{ rows: [] }, { rows: [] }, { rows: [] }]);
+  const repository = new MoviesRepository(
+    database as unknown as DatabaseService,
+  );
+  const movies: TmdbMovie[] = [
+    {
+      id: 10,
+      title: 'Bulk Movie',
+      originalTitle: 'Bulk Movie Original',
+      overview: 'Bulk overview.',
+      releaseDate: '2026-06-01',
+      posterPath: '/poster.jpg',
+      backdropPath: '/backdrop.jpg',
+      originalLanguage: 'en',
+      status: 'Released',
+      runtimeMinutes: 101,
+      budget: 1000000,
+      revenue: 2500000,
+      tagline: 'Bulk.',
+      homepage: 'https://example.com',
+      imdbId: 'tt1234567',
+      popularity: 50.12,
+      tmdbRatingAverage: 7.8,
+      tmdbRatingCount: 120,
+      genreIds: [28, 53],
+    },
+  ];
+
+  const result = await repository.upsertMany(movies);
+
+  assert.equal(result, 1);
+  assert.equal(database.calls.length, 3);
+  assert.match(database.calls[0]?.text ?? '', /INSERT INTO movies/);
+  assert.match(
+    database.calls[0]?.text ?? '',
+    /jsonb_array_elements\(\$1::jsonb\)/,
+  );
+  assert.match(database.calls[0]?.text ?? '', /ON CONFLICT \(id\) DO UPDATE/);
+  assert.deepEqual(JSON.parse(database.calls[0]?.params[0] as string), [
+    {
+      id: 10,
+      title: 'Bulk Movie',
+      original_title: 'Bulk Movie Original',
+      overview: 'Bulk overview.',
+      release_date: '2026-06-01',
+      poster_path: '/poster.jpg',
+      backdrop_path: '/backdrop.jpg',
+      original_language: 'en',
+      status: 'Released',
+      runtime_minutes: 101,
+      budget: 1000000,
+      revenue: 2500000,
+      tagline: 'Bulk.',
+      homepage: 'https://example.com',
+      imdb_id: 'tt1234567',
+      popularity: 50.12,
+      tmdb_rating_average: 7.8,
+      tmdb_rating_count: 120,
+    },
+  ]);
+  assert.match(
+    database.calls[1]?.text ?? '',
+    /DELETE FROM movie_genres WHERE movie_id = ANY/,
+  );
+  assert.deepEqual(database.calls[1]?.params, [[10]]);
+  assert.match(database.calls[2]?.text ?? '', /INSERT INTO movie_genres/);
+  assert.match(database.calls[2]?.text ?? '', /JOIN genres g/);
+  assert.deepEqual(JSON.parse(database.calls[2]?.params[0] as string), [
+    { movie_id: 10, genre_id: 28 },
+    { movie_id: 10, genre_id: 53 },
   ]);
 });
 
