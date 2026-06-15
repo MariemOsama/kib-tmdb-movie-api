@@ -66,14 +66,9 @@ export class MoviesService {
   async rateMovie(
     userId: number,
     movieId: number,
-    rating: unknown,
+    rating: number,
   ): Promise<MovieRatingResult> {
-    if (
-      typeof rating !== 'number' ||
-      !Number.isInteger(rating) ||
-      rating < 1 ||
-      rating > 10
-    ) {
+    if (!Number.isInteger(rating) || rating < 1 || rating > 10) {
       throw new BadRequestException(
         'Rating must be an integer between 1 and 10',
       );

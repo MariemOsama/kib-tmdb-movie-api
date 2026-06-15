@@ -11,11 +11,8 @@ import {
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import { AuthService } from './auth.service.js';
-import type {
-  AuthResult,
-  LoginRequest,
-  RegisterRequest,
-} from './auth.types.js';
+import type { AuthResult } from './auth.types.js';
+import { LoginDto, RegisterDto } from './auth.dto.js';
 
 @ApiTags('auth')
 @Controller('auth')
@@ -54,7 +51,7 @@ export class AuthController {
     description: 'Email or password does not meet validation rules.',
   })
   @ApiConflictResponse({ description: 'Email is already registered.' })
-  register(@Body() request: RegisterRequest): Promise<AuthResult> {
+  register(@Body() request: RegisterDto): Promise<AuthResult> {
     return this.authService.register(request);
   }
 
@@ -89,7 +86,7 @@ export class AuthController {
   @ApiBadRequestResponse({ description: 'Email is invalid.' })
   @ApiNotFoundResponse({ description: 'User does not exist.' })
   @ApiUnauthorizedResponse({ description: 'Password is invalid.' })
-  login(@Body() request: LoginRequest): Promise<AuthResult> {
+  login(@Body() request: LoginDto): Promise<AuthResult> {
     return this.authService.login(request);
   }
 }
