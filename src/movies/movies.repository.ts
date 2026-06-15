@@ -206,21 +206,20 @@ export class MoviesRepository {
   }
 
   async upsertGenres(genres: Genre[]): Promise<number> {
-    await this.database.transaction(async (client) => {
-      for (const genre of genres) {
-        await client.query(
-          `
-            INSERT INTO genres (id, name, synced_at)
-            VALUES ($1, $2, NOW())
-            ON CONFLICT (id) DO UPDATE SET
-              name = EXCLUDED.name,
-              synced_at = EXCLUDED.synced_at,
-              updated_at = NOW()
-          `,
-          [genre.id, genre.name],
-        );
-      }
-    });
+    if (!genres.length) return 0;
+
+    await this.database.query(
+      `
+        INSERT INTO genres (id, name, synced_at)
+        SELECT (g->>'id')::int, g->>'name', NOW()
+        FROM jsonb_array_elements($1::jsonb) AS g
+        ON CONFLICT (id) DO UPDATE SET
+          name = EXCLUDED.name,
+          synced_at = EXCLUDED.synced_at,
+          updated_at = NOW()
+      `,
+      [JSON.stringify(genres)],
+    );
 
     return genres.length;
   }
@@ -348,89 +347,104 @@ export class MoviesRepository {
   }
 
   async upsertMany(movies: TmdbMovie[]): Promise<number> {
+    if (!movies.length) return 0;
+
     await this.database.transaction(async (client) => {
-      for (const movie of movies) {
+      await client.query(
+        `
+          INSERT INTO movies (
+            id, title, original_title, overview, release_date, poster_path, backdrop_path,
+            original_language, status, runtime_minutes, budget, revenue, tagline, homepage,
+            imdb_id, popularity, tmdb_rating_average, tmdb_rating_count, synced_at
+          )
+          SELECT
+            (m->>'id')::int,
+            m->>'title',
+            m->>'original_title',
+            m->>'overview',
+            (m->>'release_date')::date,
+            m->>'poster_path',
+            m->>'backdrop_path',
+            m->>'original_language',
+            m->>'status',
+            (m->>'runtime_minutes')::int,
+            (m->>'budget')::bigint,
+            (m->>'revenue')::bigint,
+            m->>'tagline',
+            m->>'homepage',
+            m->>'imdb_id',
+            (m->>'popularity')::numeric,
+            (m->>'tmdb_rating_average')::numeric,
+            (m->>'tmdb_rating_count')::int,
+            NOW()
+          FROM jsonb_array_elements($1::jsonb) AS m
+          ON CONFLICT (id) DO UPDATE SET
+            title = EXCLUDED.title,
+            original_title = EXCLUDED.original_title,
+            overview = EXCLUDED.overview,
+            release_date = EXCLUDED.release_date,
+            poster_path = EXCLUDED.poster_path,
+            backdrop_path = EXCLUDED.backdrop_path,
+            original_language = EXCLUDED.original_language,
+            status = COALESCE(EXCLUDED.status, movies.status),
+            runtime_minutes = COALESCE(EXCLUDED.runtime_minutes, movies.runtime_minutes),
+            budget = COALESCE(EXCLUDED.budget, movies.budget),
+            revenue = COALESCE(EXCLUDED.revenue, movies.revenue),
+            tagline = COALESCE(EXCLUDED.tagline, movies.tagline),
+            homepage = COALESCE(EXCLUDED.homepage, movies.homepage),
+            imdb_id = COALESCE(EXCLUDED.imdb_id, movies.imdb_id),
+            popularity = EXCLUDED.popularity,
+            tmdb_rating_average = EXCLUDED.tmdb_rating_average,
+            tmdb_rating_count = EXCLUDED.tmdb_rating_count,
+            synced_at = EXCLUDED.synced_at,
+            updated_at = NOW()
+        `,
+        [
+          JSON.stringify(
+            movies.map((m) => ({
+              id: m.id,
+              title: m.title,
+              original_title: m.originalTitle,
+              overview: m.overview,
+              release_date: m.releaseDate,
+              poster_path: m.posterPath,
+              backdrop_path: m.backdropPath,
+              original_language: m.originalLanguage,
+              status: m.status,
+              runtime_minutes: m.runtimeMinutes,
+              budget: m.budget,
+              revenue: m.revenue,
+              tagline: m.tagline,
+              homepage: m.homepage,
+              imdb_id: m.imdbId,
+              popularity: m.popularity,
+              tmdb_rating_average: m.tmdbRatingAverage,
+              tmdb_rating_count: m.tmdbRatingCount,
+            })),
+          ),
+        ],
+      );
+
+      const movieIds = movies.map((m) => m.id);
+      await client.query(
+        'DELETE FROM movie_genres WHERE movie_id = ANY($1::int[])',
+        [movieIds],
+      );
+
+      const genrePairs = movies.flatMap((m) =>
+        m.genreIds.map((genreId) => ({ movie_id: m.id, genre_id: genreId })),
+      );
+      if (genrePairs.length) {
         await client.query(
           `
-            INSERT INTO movies (
-              id,
-              title,
-              original_title,
-              overview,
-              release_date,
-              poster_path,
-              backdrop_path,
-              original_language,
-              status,
-              runtime_minutes,
-              budget,
-              revenue,
-              tagline,
-              homepage,
-              imdb_id,
-              popularity,
-              tmdb_rating_average,
-              tmdb_rating_count,
-              synced_at
-            )
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, NOW())
-            ON CONFLICT (id) DO UPDATE SET
-              title = EXCLUDED.title,
-              original_title = EXCLUDED.original_title,
-              overview = EXCLUDED.overview,
-              release_date = EXCLUDED.release_date,
-              poster_path = EXCLUDED.poster_path,
-              backdrop_path = EXCLUDED.backdrop_path,
-              original_language = EXCLUDED.original_language,
-              status = COALESCE(EXCLUDED.status, movies.status),
-              runtime_minutes = COALESCE(EXCLUDED.runtime_minutes, movies.runtime_minutes),
-              budget = COALESCE(EXCLUDED.budget, movies.budget),
-              revenue = COALESCE(EXCLUDED.revenue, movies.revenue),
-              tagline = COALESCE(EXCLUDED.tagline, movies.tagline),
-              homepage = COALESCE(EXCLUDED.homepage, movies.homepage),
-              imdb_id = COALESCE(EXCLUDED.imdb_id, movies.imdb_id),
-              popularity = EXCLUDED.popularity,
-              tmdb_rating_average = EXCLUDED.tmdb_rating_average,
-              tmdb_rating_count = EXCLUDED.tmdb_rating_count,
-              synced_at = EXCLUDED.synced_at,
-              updated_at = NOW()
+            INSERT INTO movie_genres (movie_id, genre_id)
+            SELECT (p->>'movie_id')::int, (p->>'genre_id')::int
+            FROM jsonb_array_elements($1::jsonb) AS p
+            JOIN genres g ON g.id = (p->>'genre_id')::int
+            ON CONFLICT DO NOTHING
           `,
-          [
-            movie.id,
-            movie.title,
-            movie.originalTitle,
-            movie.overview,
-            movie.releaseDate,
-            movie.posterPath,
-            movie.backdropPath,
-            movie.originalLanguage,
-            movie.status,
-            movie.runtimeMinutes,
-            movie.budget,
-            movie.revenue,
-            movie.tagline,
-            movie.homepage,
-            movie.imdbId,
-            movie.popularity,
-            movie.tmdbRatingAverage,
-            movie.tmdbRatingCount,
-          ],
+          [JSON.stringify(genrePairs)],
         );
-
-        await client.query('DELETE FROM movie_genres WHERE movie_id = $1', [
-          movie.id,
-        ]);
-        for (const genreId of movie.genreIds) {
-          await client.query(
-            `
-              INSERT INTO movie_genres (movie_id, genre_id)
-              SELECT $1, $2
-              WHERE EXISTS (SELECT 1 FROM genres WHERE id = $2)
-              ON CONFLICT DO NOTHING
-            `,
-            [movie.id, genreId],
-          );
-        }
       }
     });
 
