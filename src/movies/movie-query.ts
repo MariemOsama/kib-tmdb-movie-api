@@ -8,6 +8,7 @@ import {
 
 const DEFAULT_MOVIE_QUERY_LIMIT = 20;
 const MAX_MOVIE_QUERY_LIMIT = 100;
+const HIGHLY_RATED_MIN_SCORE = 7;
 
 export const MOVIE_QUERY_FILTER_SQL = `
   AND (
@@ -19,7 +20,7 @@ export const MOVIE_QUERY_FILTER_SQL = `
     $5::text = 'all'
     OR ($5::text = 'released' AND m.release_date IS NOT NULL AND m.release_date <= CURRENT_DATE)
     OR ($5::text = 'upcoming' AND m.release_date IS NOT NULL AND m.release_date > CURRENT_DATE)
-    OR ($5::text = 'highly_rated' AND m.tmdb_rating_average >= 7)
+    OR ($5::text = 'highly_rated' AND m.tmdb_rating_average >= ${HIGHLY_RATED_MIN_SCORE})
     OR (
       $5::text = 'rated_by_me'
       AND EXISTS (

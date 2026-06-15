@@ -148,6 +148,7 @@ function createTokenService(): TokenService {
         expiresIn: '1h',
       },
     }),
+    new ConfigService(),
   );
 }
 

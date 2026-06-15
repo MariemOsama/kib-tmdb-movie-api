@@ -7,22 +7,30 @@ import { AuthGuard } from './auth.guard.js';
 import { AuthRepository } from './auth.repository.js';
 import { AuthService } from './auth.service.js';
 import { PasswordService } from './password.service.js';
-import { ACCESS_TOKEN_EXPIRES_IN_SECONDS } from './token.service.js';
-import { TokenService } from './token.service.js';
+import {
+  DEFAULT_ACCESS_TOKEN_EXPIRES_IN_SECONDS,
+  TokenService,
+} from './token.service.js';
 
 @Module({
   imports: [
     DatabaseModule,
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access
     JwtModule.registerAsync({
       imports: [ConfigModule],
       inject: [ConfigService],
-      useFactory: (config: ConfigService) => ({
-        secret: config.getOrThrow<string>('JWT_SECRET'),
-        signOptions: {
-          expiresIn: ACCESS_TOKEN_EXPIRES_IN_SECONDS,
-        },
-      }),
+      useFactory: (config: ConfigService) => {
+        const configured = Number(config.get<string>('JWT_EXPIRES_IN'));
+        const expiresIn =
+          Number.isInteger(configured) && configured > 0
+            ? configured
+            : DEFAULT_ACCESS_TOKEN_EXPIRES_IN_SECONDS;
+        return {
+          secret:
+            config.get<string>('JWT_SECRET') ??
+            'local-development-jwt-secret-change-me',
+          signOptions: { expiresIn },
+        };
+      },
     }),
   ],
   controllers: [AuthController],
